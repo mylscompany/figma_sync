@@ -1,0 +1,42 @@
+{
+  "routes": [
+    {
+      "id": "board",
+      "url": "http://127.0.0.1:4173/#board",
+      "viewport": "1440x900",
+      "waitFor": ".org-card",
+      "items": [
+        {
+          "name": "sidebar",
+          "component": "DS / Sidebar",
+          "selector": ".app-sidebar",
+          "skipBg": true,
+          "skipShadow": true,
+          "skipRadius": true,
+          "skipHeight": true,
+          "extraExpected": { "width": "220px", "borderRightWidth": "1px" }
+        },
+        {
+          "name": "primaryButton",
+          "component": "DS / Button [Tone=Primary]",
+          "selector": ".atom-button--primary",
+          "includeTypography": true
+        },
+        {
+          "name": "card",
+          "component": "DS / Card",
+          "selector": ".org-card",
+          "skipHeight": true,
+          "scrollIntoView": true,
+          "noDuplicateSlotText": true,
+          "crop": "./tmp/crop-card.png",
+          "contentSlots": [
+            { "name": "title", "selector": ".org-card__title", "nonEmpty": true },
+            { "name": "owner", "selector": ".org-card__owner", "nonEmpty": true, "forbiddenPattern": "^(TBD|N/A)$" },
+            { "name": "amount", "selector": ".org-card__amount", "nonEmpty": true, "pattern": "^\\$[\\d,.]+$" }
+          ]
+        }
+      ]
+    }
+  ]
+}

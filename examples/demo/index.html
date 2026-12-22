@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>figma-sync demo board</title>
+  <!-- Minimal page that matches examples/figma-spec/parity-map.json.
+       Serve this folder (e.g. `npx serve examples/demo -l 4173`) and run the parity gate against it. -->
+  <style>
+    :root { --color-surface: #ffffff; --color-accent: #2563eb; --color-border-subtle: #e5e7eb; --space-8: 8px; --radius-8: 8px; }
+    body { margin: 0; display: flex; font-family: Inter, system-ui, sans-serif; background: #f6f7f9; }
+    .app-sidebar { width: 220px; min-height: 100vh; border-right: 1px solid var(--color-border-subtle); box-sizing: border-box; }
+    main { padding: 24px; display: flex; flex-direction: column; gap: 16px; align-items: flex-start; }
+    .atom-button--primary {
+      height: 32px; padding: 0 var(--space-8); border: 0; border-radius: var(--radius-8);
+      background: var(--color-accent); color: #fff; font: 500 14px/20px Inter, system-ui, sans-serif; box-shadow: none;
+    }
+    .org-card { width: 280px; padding: 16px; box-sizing: border-box; border-radius: var(--radius-8); background: var(--color-surface); box-shadow: none; }
+    .org-card__title { font-weight: 600; }
+  </style>
+</head>
+<body>
+  <aside class="app-sidebar"></aside>
+  <main>
+    <button class="atom-button--primary">Create</button>
+    <article class="org-card">
+      <div class="org-card__title">Q3 renewal</div>
+      <div class="org-card__owner">Dana Lee</div>
+      <div class="org-card__amount">$12,400</div>
+    </article>
+  </main>
+</body>
+</html>

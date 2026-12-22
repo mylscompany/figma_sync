@@ -1,0 +1,26 @@
+{
+  "name": "figma-sync-skill",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Agent skill and zero-dependency toolkit for bidirectional Figma <-> Code sync with computed-style and content parity gates",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mylscompany/figma_sync.git"
+  },
+  "keywords": ["figma", "design-system", "design-tokens", "playwright", "visual-regression", "agent-skill", "claude-code", "mcp"],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "validate": "node scripts/validate_figma_spec.mjs",
+    "generate": "node scripts/generate_parity_checks.mjs",
+    "compare": "node scripts/compare_figma_css.mjs",
+    "check:amo": "node scripts/check_ui_amo_layers.mjs",
+    "check:css": "node scripts/check_css_tokens.mjs",
+    "audit": "node scripts/audit_figma_amo_sync.mjs",
+    "install-skill": "node scripts/install-skill.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
