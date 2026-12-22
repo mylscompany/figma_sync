@@ -46,6 +46,8 @@ Critical gotchas found on real projects with the Figma MCP (`use_figma` + `get_s
   If you call `node.resize(w, h)`, set `node.primaryAxisSizingMode = 'AUTO'` and `node.layoutSizingVertical = 'HUG'` **strictly after** `resize()` — especially critical for modal overlays, otherwise the bottom buttons are clipped.
 - **Switching a screen to Dark Mode**:
   Bind colors to variables of the `Color` collection via `figma.variables.setBoundVariableForPaint(...)` and enable the dark theme on the screen root frame via `screen.setExplicitVariableModeForCollection(colorCollection, darkModeId)`.
+- **Missing `DS / Scrollbar` atom causes inconsistent native scrollbars**:
+  Always define `DS / Scrollbar` (`orientation: vertical | horizontal`, `state: default | hover`, `6px`, transparent track `fills = []`, thumb bound to real Light-mode RGB of `color/border` / `color/border-strong` (or fallback `color/text-tertiary`), `radius/full`) in `01 · Design System · Core` plus the single-owner rule in `00 · Rulebook`. Compile it to one global rule in `02-figma-atoms.css` with zero per-molecule/per-organism `scrollbar-*` overrides.
 
 ---
 
@@ -70,6 +72,7 @@ Critical gotchas found on real projects with the Figma MCP (`use_figma` + `get_s
 - **At most one page switch (`setCurrentPageAsync`) per `use_figma` script.**
 - **Run `get_screenshot` in batches of 3–4 screens** — larger bursts hit `Too Many Requests` from the Figma MCP.
 - **In Windows PowerShell 5.1** do not use `&&` or POSIX utilities; download PNGs with `curl.exe -s -L -o ...` separated by `;`.
+- **Mandatory post-change gate (after every batch of Figma edits):** run `references/pack-core-maxrects.js` on `01 · Design System · Core` (`totalOverlaps === 0`) and `references/amo-linter.js` on `01 · Design System · Core` (`IS_CORE_PAGE = true`) and `03 · Interactive Prototype` (`IS_CORE_PAGE = false`) (`gate.totalIssues === 0`) before reporting done or exporting `figma-spec/`.
 
 ---
 

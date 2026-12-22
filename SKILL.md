@@ -35,9 +35,12 @@ Before any mutating Figma MCP call, load `figma-use` (plus `figma-create-new-fil
    - `02 · Icons` — one vector set, `20×20`, `strokeWeight = 1`, color bound to `color/icon/primary`.
    - `03 · Interactive Prototype` — all screens and overlays with starting flows (`flowStartingPoints`).
 2. **Domain truth from the source, visual rules from the Rulebook** — no fake sections, no Lorem Ipsum.
-3. **100% atomic** — one `DS / Badge` with a `Tone` axis, `strokeAlign = 'INSIDE'`, clone variants when extending a `COMPONENT_SET`, zero manual fills/borders on screen frames.
+3. **100% atomic** — one `DS / Badge` with a `Tone` axis, `strokeAlign = 'INSIDE'`, clone variants when extending a `COMPONENT_SET`, zero manual fills/borders on screen frames. Every design system **must** include a **`DS / Scrollbar`** atom (`orientation: vertical | horizontal`, `state: default | hover`, `6px` thickness, transparent track, thumb bound to `color/border` / `color/border-strong`, `radius/full`) in `01 · Design System · Core` plus a single-owner scrollbar law in `00 · Rulebook`.
 4. **Light/Dark semantic variables** — 3 collections (`Primitives`, `Color [Light, Dark]`, `Spacing & Radius`), zero hard-coded hex.
-5. **Deterministic audit + visual review** — run [references/amo-linter.js](./references/amo-linter.js) via `use_figma` (target: `gate.totalIssues === 0`), review key screens via `get_screenshot` → `read_file`.
+5. **Deterministic 2D packing + audit + visual review (after EVERY batch of Figma changes):** before reporting completion or exporting `figma-spec/` — not only on initial build — run BOTH scripts via `use_figma`:
+   - [references/pack-core-maxrects.js](./references/pack-core-maxrects.js) on `01 · Design System · Core` (2D MaxRects Best-Top-Left bin-packing across `areaDesc`, `heightDesc`, `maxSideDesc`, `gap = 12px`; target: `totalOverlaps === 0`, no shelf holes).
+   - [references/amo-linter.js](./references/amo-linter.js) on both `01 · Design System · Core` (`IS_CORE_PAGE = true`) and `03 · Interactive Prototype` (`IS_CORE_PAGE = false`) (target: `gate.totalIssues === 0`).
+   Then review key screens via `get_screenshot` → `read_file`.
 
 ---
 
@@ -47,6 +50,7 @@ Before any mutating Figma MCP call, load `figma-use` (plus `figma-create-new-fil
 1. **Keep the Figma property tree — no CSS "by eye":**
    - `boundVariables` → CSS tokens (`var(--...)`) in `01-figma-tokens.css`.
    - `componentRef` (`INSTANCE`) → shared components in `02-figma-atoms.css`, `03-figma-molecules.css`, `04-figma-organisms.css`.
+   - `DS / Scrollbar` → **one global** scrollbar rule in `02-figma-atoms.css` (`*` + `::-webkit-scrollbar*`, `scrollbar-width: thin`); local `scrollbar-*` overrides in `03-figma-molecules.css` and `04-figma-organisms.css` are forbidden.
 2. **Spec first:** extract the spec with `./scripts/figma_export_tokens.js` and `./scripts/figma_extract_spec.js` (including `fontFamily`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `effects`, `boundVars`, `componentRef`). Assemble `figma-spec/` as described in [docs/figma-spec-format.md](./docs/figma-spec-format.md).
 3. **Explicit absence is a requirement:** `effects: []` → `box-shadow: none`; a visible `1px` divider → `border` on `var(--color-border-subtle)`.
 4. **Validate `figma-spec/` and `parity-map.json` BEFORE writing code:**
