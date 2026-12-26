@@ -45,5 +45,13 @@
       "type": "COMPONENT",
       "spec": { "w": 220, "h": 900, "fills": [], "strokes": [], "effects": [] }
     }
+  ],
+  "templates": [
+    {
+      "id": "45:1",
+      "name": "DS / AppShellTemplate",
+      "type": "COMPONENT",
+      "spec": { "w": 1440, "h": 900, "fills": [], "strokes": [], "effects": [] }
+    }
   ]
 }

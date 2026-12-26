@@ -28,6 +28,7 @@ function makeValidFixture(dir, { withParityMap = false, parityMap = null } = {})
       atoms: [{ id: 'a1', name: 'DS / Badge', type: 'COMPONENT_SET', variants: [{ name: 'Tone=Neutral', spec: { w: 60, h: 20, fills: [], strokes: [], effects: [] } }] }],
       molecules: [{ id: 'm1', name: 'DS / StatCard', type: 'COMPONENT', spec: { w: 200, h: 90, fills: [], strokes: [], effects: [] } }],
       organisms: [{ id: 'o1', name: 'DS / Sidebar', type: 'COMPONENT', spec: { w: 220, h: 900, fills: [], strokes: [], effects: [] } }],
+      templates: [{ id: 't1', name: 'DS / AppShell', type: 'COMPONENT', spec: { w: 1440, h: 900, fills: [], strokes: [], effects: [] } }],
     }),
   );
   fs.writeFileSync(
@@ -91,5 +92,60 @@ test('validateFigmaSpecDir rejects unknown components in parity-map.json', () =>
     assert.ok(res.errors.some((e) => e.includes('DS / DoesNotExist')));
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('validateFigmaSpecDir rejects truncated nodes and depth-pruned layout containers', () => {
+  const tmpTrunc = fs.mkdtempSync(path.join(os.tmpdir(), 'figma-sync-trunc-'));
+  const tmpPruned = fs.mkdtempSync(path.join(os.tmpdir(), 'figma-sync-pruned-'));
+  try {
+    makeValidFixture(tmpTrunc);
+    fs.writeFileSync(
+      path.join(tmpTrunc, 'screens.json'),
+      JSON.stringify({
+        count: 1,
+        screens: [
+          {
+            id: 's1',
+            name: '01 · Overview',
+            w: 1440,
+            h: 900,
+            children: [
+              { id: 'n1', componentRef: { component: 'DS / Sidebar' }, boundVars: { fill: 'color/bg' } },
+              { id: 'n2', type: 'FRAME', name: 'Deep', truncated: true, childCount: 3 },
+            ],
+          },
+        ],
+      }),
+    );
+    const resTrunc = validateFigmaSpecDir(tmpTrunc);
+    assert.equal(resTrunc.ok, false);
+    assert.ok(resTrunc.errors.some((e) => e.includes('truncated node')));
+
+    makeValidFixture(tmpPruned);
+    fs.writeFileSync(
+      path.join(tmpPruned, 'screens.json'),
+      JSON.stringify({
+        count: 1,
+        screens: [
+          {
+            id: 's1',
+            name: '01 · Overview',
+            w: 1440,
+            h: 900,
+            children: [
+              { id: 'n1', componentRef: { component: 'DS / Sidebar' }, boundVars: { fill: 'color/bg' } },
+              { id: 'n2', type: 'FRAME', name: 'LimitsRow1', w: 400, h: 80, layout: { dir: 'HORIZONTAL' } },
+            ],
+          },
+        ],
+      }),
+    );
+    const resPruned = validateFigmaSpecDir(tmpPruned);
+    assert.equal(resPruned.ok, false);
+    assert.ok(resPruned.errors.some((e) => e.includes('depth-pruned layout container')));
+  } finally {
+    fs.rmSync(tmpTrunc, { recursive: true, force: true });
+    fs.rmSync(tmpPruned, { recursive: true, force: true });
   }
 });

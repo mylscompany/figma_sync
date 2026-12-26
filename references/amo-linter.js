@@ -1,8 +1,12 @@
-// Deterministic READ-ONLY AMO (Atom -> Molecule -> Organism) linter v3 for the Figma Plugin API (`use_figma`).
-// 14 checks in a single pass:
+// Deterministic READ-ONLY AMOT (Atom -> Molecule -> Organism -> Template) linter v5 for the Figma Plugin API (`use_figma`).
+// 21 checks in a single pass:
 //   Base 6: rawStyledFrames, unboundColors, badStrokeAlign, instanceDistortions, unicodeGlyphs, coreImpurities
-//   Geometry & quality 8: rowHeightMismatch, doubleBorder, textOverflowOrClip (deep INSTANCE traversal),
-//                         placeholderText, unboundRadius, fontDrift, splitPaneFillDrift, duplicateIdsInList
+//   Geometry & quality 11: rowHeightMismatch, doubleBorder, textOverflowOrClip (deep INSTANCE traversal),
+//                          placeholderText, unboundRadius, fontDrift, splitPaneFillDrift, duplicateIdsInList,
+//                          bareFieldLabels, childOverflow (local bounds), clippedInnerHug (clipsContent on HUG)
+//   AMOT & prototype 4: missingCoreRequirements (DS / Scrollbar + 04 · Templates on Core),
+//                       missingScreenTemplate (non-overlay screens must use a Template instance),
+//                       unreachableScreens (BFS from flowStartingPoints), deadNavTabs (inactive nav tabs w/o reaction)
 //
 // Usage:
 //   1. Set `TARGET_PAGE_ID` (and `IS_CORE_PAGE = true` when auditing the component library page).
@@ -18,7 +22,18 @@ const IS_CORE_PAGE = false;
 const SAMPLE_LIMIT = 40;
 
 const ROLE_FRAME_RE = /\b(Toolbar|Header|Bar|Card|Row|Footer|Banner|Panel|Tabs|Seg|Strip|Pill|Chip|Badge)\b/i;
-const UNICODE_GLYPH_RE = /[▾▴▸→←↔↗★☆✕✖≡●•🕒]/;
+const UNICODE_GLYPH_RE = /[\u2190-\u21FF\u2300-\u23FF\u25A0-\u27BF\uE000-\uF8FF]|\p{Extended_Pictographic}/u;
+const STANDALONE_GLYPH_RE = /^[+\-−xX×÷=?!<>^v|\/\\•…—–#@*❖⌘⌥⇧⌃↩⌫✓✔✕✖★☆●○◆◇▲▼◀▶▸▾◂▴→←↑↓↗↘↺↻⟳⚙⚠ℹ☰⋮⋯]+$/;
+const LEADING_GLYPH_RE = /^[+×✕✖✓✔⚠ℹ▶▼▸▾←→↑↓↻↺⚙☰⋮⋯]\s+\S/;
+function hasIconGlyph(raw) {
+  const s = (raw || '').trim();
+  if (!s) return false;
+  return (
+    UNICODE_GLYPH_RE.test(s) ||
+    (s.length <= 4 && s !== '·' && STANDALONE_GLYPH_RE.test(s)) ||
+    LEADING_GLYPH_RE.test(s)
+  );
+}
 const MONITORED_MASTER_RE = /(?:^|\/\s*)(Avatar|Monogram|Badge|ActionButton|Select|Input|IconButton)(?:\s|$)/i;
 const SQUARE_MASTER_RE = /(?:^|\/\s*)(Avatar|Monogram|IconButton|RoleTag)(?:\s|$)/i;
 const TOOLBAR_CTRL_RE = /(?:^|\/\s*)(ActionButton|IconButton|Select|Input|SearchField|Segmented Control|ColumnFilter Trigger)(?:\s|$)/i;
@@ -32,6 +47,11 @@ const RADIUS_EXEMPT_TYPES = new Set(['ELLIPSE', 'LINE', 'VECTOR', 'BOOLEAN_OPERA
 const ALLOWED_FONT_FAMILIES = new Set(['Inter', 'JetBrains Mono']);
 const CORE_SHOWCASE_CARD_RE = /^(AtomCard|MolCard|OrgCard|TemplateCard|ThemeMatrix)\b/i;
 const DATAVIZ_EXEMPT_NAME_RE = /(NonWorkSegment|PlayedProgressFill|WaveBar|Bar\s*\d+)/i;
+const REQUIRE_CORE_AMOT = true;
+const REQUIRE_SCREEN_TEMPLATE = true;
+const TEMPLATE_MASTER_RE = /(?:Template|AppShell|ScreenLayout|ScreenScroll|SplitWorkbench|TileGrid|PageShell)/i;
+const OVERLAY_SCREEN_RE = /(?:Modal|Dialog|Drawer|Popover|Sheet|Overlay|Tooltip)/i;
+const NAV_TAB_RE = /(?:^|\/\s*)(?:Tab\b|NavItem|Segment|SidebarItem)/i;
 
 function toHex(color) {
   if (!color) return '#000000';
@@ -86,6 +106,13 @@ const counts = {
   fontDrift: 0,
   splitPaneFillDrift: 0,
   duplicateIdsInList: 0,
+  bareFieldLabels: 0,
+  childOverflow: 0,
+  clippedInnerHug: 0,
+  missingCoreRequirements: 0,
+  missingScreenTemplate: 0,
+  unreachableScreens: 0,
+  deadNavTabs: 0,
 };
 
 const samples = {
@@ -103,6 +130,13 @@ const samples = {
   fontDrift: [],
   splitPaneFillDrift: [],
   duplicateIdsInList: [],
+  bareFieldLabels: [],
+  childOverflow: [],
+  clippedInnerHug: [],
+  missingCoreRequirements: [],
+  missingScreenTemplate: [],
+  unreachableScreens: [],
+  deadNavTabs: [],
 };
 
 let screensChecked = 0;
@@ -406,6 +440,27 @@ function checkPlaceholderTextsDeep(node, screenName) {
   }
 }
 
+function checkUnicodeGlyphsDeep(node, screenName) {
+  if (!node || node.visible === false) return;
+  if (node.type === 'TEXT' && typeof node.characters === 'string') {
+    if (hasIconGlyph(node.characters)) {
+      counts.unicodeGlyphs += 1;
+      pushSample(samples.unicodeGlyphs, SAMPLE_LIMIT, {
+        screen: screenName,
+        id: node.id,
+        text: node.characters.slice(0, 60),
+        inInstance: true,
+      });
+    }
+    return;
+  }
+  if ('children' in node && Array.isArray(node.children)) {
+    for (const c of node.children) {
+      checkUnicodeGlyphsDeep(c, screenName);
+    }
+  }
+}
+
 function checkRowHeightMismatch(node, screenName) {
   if (node.layoutMode !== 'HORIZONTAL' || !Array.isArray(node.children)) return;
   const toolbarItems = [];
@@ -518,6 +573,7 @@ async function walk(node, screenName, ctx) {
   if (node.type === 'INSTANCE') {
     await checkInstanceDistortion(node, screenName);
     if (!IS_CORE_PAGE) checkPlaceholderTextsDeep(node, screenName);
+    checkUnicodeGlyphsDeep(node, screenName);
     checkTextOverflowDeepInInstance(node, screenName, ctx.clipAncestor, false);
     return;
   }
@@ -558,7 +614,7 @@ async function walk(node, screenName, ctx) {
   }
 
   if (node.type === 'TEXT' && typeof node.characters === 'string') {
-    if (UNICODE_GLYPH_RE.test(node.characters)) {
+    if (hasIconGlyph(node.characters)) {
       counts.unicodeGlyphs += 1;
       pushSample(samples.unicodeGlyphs, SAMPLE_LIMIT, {
         screen: screenName,
@@ -574,6 +630,15 @@ async function walk(node, screenName, ctx) {
         text: node.characters.trim(),
       });
     }
+    if (!IS_CORE_PAGE && typeof node.fontSize === 'number' && node.fontSize >= 11 && node.fontSize <= 12) {
+      counts.bareFieldLabels += 1;
+      pushSample(samples.bareFieldLabels, SAMPLE_LIMIT, {
+        screen: screenName,
+        id: node.id,
+        text: node.characters.slice(0, 40),
+        size: node.fontSize,
+      });
+    }
   }
 
   if ('children' in node && Array.isArray(node.children)) {
@@ -581,6 +646,48 @@ async function walk(node, screenName, ctx) {
     checkDoubleBorder(node, screenName, isAvatarStack);
     checkDuplicateIdsInList(node, screenName);
     await checkSplitPaneFillDrift(node, screenName);
+
+    // Check 16: local-coordinate childOverflow (catches clipping masked by absoluteBoundingBox)
+    if (typeof node.width === 'number' && typeof node.height === 'number' && node.type !== 'PAGE') {
+      for (const c of node.children) {
+        if (!c || c.visible === false || typeof c.x !== 'number' || typeof c.width !== 'number') continue;
+        const ro = Math.round(c.x + c.width - node.width);
+        const bo = Math.round(c.y + c.height - node.height);
+        if (ro > 1 || bo > 1) {
+          counts.childOverflow += 1;
+          pushSample(samples.childOverflow, SAMPLE_LIMIT, {
+            screen: screenName,
+            parentId: node.id,
+            parentName: node.name,
+            childId: c.id,
+            childName: c.name,
+            ro,
+            bo,
+          });
+        }
+      }
+    }
+
+    // Check 17: inner HUG auto-layout frames with clipsContent=true (clips buttons/badges on desktop font metrics)
+    if (
+      !IS_CORE_PAGE &&
+      node.type === 'FRAME' &&
+      node.parent &&
+      node.parent.type !== 'PAGE' &&
+      node.layoutMode &&
+      node.layoutMode !== 'NONE' &&
+      node.clipsContent === true
+    ) {
+      const hasSurface = node.children.some((c) => c && c.type === 'INSTANCE' && /\(Surface\)/.test(c.name || ''));
+      if (!hasSurface && (node.layoutSizingHorizontal === 'HUG' || node.layoutSizingVertical === 'HUG')) {
+        counts.clippedInnerHug += 1;
+        pushSample(samples.clippedInnerHug, SAMPLE_LIMIT, {
+          screen: screenName,
+          id: node.id,
+          frame: node.name,
+        });
+      }
+    }
 
     const nextClip = node.clipsContent === true ? node : ctx.clipAncestor;
     const nextCtx = {
@@ -591,7 +698,7 @@ async function walk(node, screenName, ctx) {
         ctx.inCoreMO ||
         (IS_CORE_PAGE &&
           (node.type === 'COMPONENT' || node.type === 'COMPONENT_SET') &&
-          /^(02 · Molecules|03 · Organisms)/i.test(screenName)),
+          /^(02 · Molecules|03 · Organisms|04 · Templates)/i.test(screenName)),
     };
     for (const child of node.children) {
       await walk(child, screenName, nextCtx);
@@ -615,10 +722,122 @@ for (const top of page.children) {
 
 const totalIssues = Object.values(counts).reduce((sum, n) => sum + n, 0);
 
+// --- AMOT Core requirements (IS_CORE_PAGE = true) ---
+if (IS_CORE_PAGE && REQUIRE_CORE_AMOT) {
+  const allMasters = page.findAllWithCriteria({ types: ['COMPONENT', 'COMPONENT_SET'] });
+  const hasScrollbar = allMasters.some((m) => /Scrollbar/i.test(m.name || ''));
+  if (!hasScrollbar) {
+    counts.missingCoreRequirements += 1;
+    pushSample(samples.missingCoreRequirements, SAMPLE_LIMIT, { missing: 'DS / Scrollbar' });
+  }
+  const hasTemplatesSection = page.children.some((c) => /04\s*·\s*Templates/i.test(c.name || ''));
+  const hasTemplateCard = page.findAll((n) => n.type === 'FRAME' && /^TemplateCard\b/i.test(n.name || '')).length > 0;
+  const hasTemplateMaster = allMasters.some((m) => TEMPLATE_MASTER_RE.test(m.name || ''));
+  if (!hasTemplatesSection && !hasTemplateCard && !hasTemplateMaster) {
+    counts.missingCoreRequirements += 1;
+    pushSample(samples.missingCoreRequirements, SAMPLE_LIMIT, { missing: '04 · Templates' });
+  }
+}
+
+// --- Prototype AMOT & Reachability checks (IS_CORE_PAGE = false) ---
+if (!IS_CORE_PAGE) {
+  const topScreens = page.children.filter((c) => c && c.visible !== false && c.type === 'FRAME');
+  const screenIds = new Set(topScreens.map((s) => s.id));
+  const flows = Array.isArray(page.flowStartingPoints) ? page.flowStartingPoints : [];
+
+  if (REQUIRE_SCREEN_TEMPLATE) {
+    for (const screen of topScreens) {
+      if ((screen.width || 0) < 900 || OVERLAY_SCREEN_RE.test(screen.name || '')) continue;
+      const instances = screen.findAllWithCriteria({ types: ['INSTANCE'] });
+      let hasTemplate = false;
+      for (const inst of instances) {
+        if (TEMPLATE_MASTER_RE.test(inst.name || '')) {
+          hasTemplate = true;
+          break;
+        }
+        try {
+          const main = await inst.getMainComponentAsync();
+          const ownerName = main?.parent?.type === 'COMPONENT_SET' ? main.parent.name : main?.name || '';
+          if (TEMPLATE_MASTER_RE.test(ownerName)) {
+            hasTemplate = true;
+            break;
+          }
+        } catch {
+          /* ignore detached or unavailable mainComponent */
+        }
+      }
+      if (!hasTemplate) {
+        counts.missingScreenTemplate += 1;
+        pushSample(samples.missingScreenTemplate, SAMPLE_LIMIT, { id: screen.id, screen: screen.name });
+      }
+    }
+  }
+
+  if (flows.length > 0) {
+    const adjacency = new Map();
+    for (const screen of topScreens) {
+      const targets = new Set();
+      const reactNodes = screen.findAll((n) => 'reactions' in n && Array.isArray(n.reactions) && n.reactions.length > 0);
+      for (const rn of reactNodes) {
+        for (const r of rn.reactions || []) {
+          const destId = r?.action?.destinationId;
+          if (destId && screenIds.has(destId)) targets.add(destId);
+          for (const act of r?.actions || []) {
+            if (act?.destinationId && screenIds.has(act.destinationId)) targets.add(act.destinationId);
+          }
+        }
+      }
+      adjacency.set(screen.id, targets);
+
+      // Dead inactive nav tabs check
+      const navInstances = screen.findAllWithCriteria({ types: ['INSTANCE'] }).filter((inst) => NAV_TAB_RE.test(inst.name || ''));
+      for (const tab of navInstances) {
+        if (/Active|Selected|Current|State=Active/i.test(tab.name || '')) continue;
+        let hasReaction = Array.isArray(tab.reactions) && tab.reactions.length > 0;
+        let cur = tab.parent;
+        while (!hasReaction && cur && cur.id !== screen.id) {
+          if ('reactions' in cur && Array.isArray(cur.reactions) && cur.reactions.length > 0) hasReaction = true;
+          cur = cur.parent;
+        }
+        if (!hasReaction) {
+          counts.deadNavTabs += 1;
+          pushSample(samples.deadNavTabs, SAMPLE_LIMIT, { screen: screen.name, id: tab.id, name: tab.name });
+        }
+      }
+    }
+
+    const visited = new Set();
+    const queue = [];
+    for (const f of flows) {
+      if (f?.nodeId && screenIds.has(f.nodeId) && !visited.has(f.nodeId)) {
+        visited.add(f.nodeId);
+        queue.push(f.nodeId);
+      }
+    }
+    while (queue.length > 0) {
+      const id = queue.shift();
+      for (const next of adjacency.get(id) || []) {
+        if (!visited.has(next)) {
+          visited.add(next);
+          queue.push(next);
+        }
+      }
+    }
+    for (const screen of topScreens) {
+      if (!visited.has(screen.id)) {
+        counts.unreachableScreens += 1;
+        pushSample(samples.unreachableScreens, SAMPLE_LIMIT, { id: screen.id, screen: screen.name });
+      }
+    }
+  }
+}
+
+const finalTotalIssues = Object.values(counts).reduce((sum, n) => sum + n, 0);
+
 return {
   page: { id: page.id, name: page.name, isCore: IS_CORE_PAGE },
   screensChecked,
-  gate: { totalIssues, pass: totalIssues === 0 },
+  gate: { totalIssues: finalTotalIssues, pass: finalTotalIssues === 0 },
   counts,
   samples,
 };

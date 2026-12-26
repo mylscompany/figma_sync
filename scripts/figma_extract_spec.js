@@ -6,7 +6,9 @@
 // Replace NODE_ID before running.
 
 const NODE_ID = 'REPLACE_WITH_NODE_ID';
-const MAX_DEPTH = 6;
+// Unlimited depth by default so screens.json is ALWAYS complete (no silently pruned containers).
+// Only set a finite cap for debugging; truncated nodes are flagged and rejected by validate_figma_spec.mjs.
+const MAX_DEPTH = Infinity;
 
 const allVars = await figma.variables.getLocalVariablesAsync();
 const varNameById = new Map(allVars.map((v) => [v.id, v.name]));
@@ -104,7 +106,7 @@ async function dumpNode(node, depth = 0) {
   }
   if (node.type === 'TEXT') {
     out.text = {
-      chars: (node.characters || '').slice(0, 80),
+      chars: node.characters || '',
       fontFamily: node.fontName && typeof node.fontName === 'object' ? node.fontName.family ?? null : null,
       fontSize: typeof node.fontSize === 'number' ? node.fontSize : null,
       fontWeight: typeof node.fontWeight === 'number' ? node.fontWeight : null,
@@ -113,13 +115,18 @@ async function dumpNode(node, depth = 0) {
       decoration: node.textDecoration,
     };
   }
-  if ('children' in node && Array.isArray(node.children) && depth < MAX_DEPTH) {
-    const kids = [];
-    for (const c of node.children) {
-      const dumped = await dumpNode(c, depth + 1);
-      if (dumped) kids.push(dumped);
+  if ('children' in node && Array.isArray(node.children)) {
+    if (depth < MAX_DEPTH) {
+      const kids = [];
+      for (const c of node.children) {
+        const dumped = await dumpNode(c, depth + 1);
+        if (dumped) kids.push(dumped);
+      }
+      out.children = kids;
+    } else if (node.children.length > 0) {
+      out.truncated = true;
+      out.childCount = node.children.length;
     }
-    out.children = kids;
   }
   return out;
 }

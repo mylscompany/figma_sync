@@ -26,14 +26,14 @@ cannot fail (`EMPTY_CHECK`), so "all green" actually means something.
 |---|---|
 | [`SKILL.md`](SKILL.md) | Agent instructions: 5 rules for building in Figma, 7 rules for porting to code. |
 | [`scripts/figma_export_tokens.js`](scripts/figma_export_tokens.js) | `use_figma` snippet: variable collections → `tokens.json`. |
-| [`scripts/figma_extract_spec.js`](scripts/figma_extract_spec.js) | `use_figma` snippet: node tree with `boundVars`, `componentRef`, typography, effects. |
-| [`scripts/validate_figma_spec.mjs`](scripts/validate_figma_spec.mjs) | Rejects stub exports and broken references in `figma-spec/` and `parity-map.json`. |
-| [`scripts/generate_parity_checks.mjs`](scripts/generate_parity_checks.mjs) | Builds `parity-checks-<route>.json` + `manifest.json` from the spec. |
-| [`scripts/compare_figma_css.mjs`](scripts/compare_figma_css.mjs) | Playwright gate: computed styles, overflow, row alignment, content slots, SVG text, side-by-side PNG. |
-| [`scripts/check_ui_amo_layers.mjs`](scripts/check_ui_amo_layers.mjs) | Enforces atoms → molecules → organisms → screens imports; no raw controls in screens. |
-| [`scripts/check_css_tokens.mjs`](scripts/check_css_tokens.mjs) | Undeclared `var(--*)`, raw hex outside the tokens file, dead classes. |
-| [`scripts/audit_figma_amo_sync.mjs`](scripts/audit_figma_amo_sync.mjs) | All of the above in one report. |
-| [`references/amo-linter.js`](references/amo-linter.js) | Read-only Figma linter (14 checks) to run via `use_figma`. |
+| [`scripts/figma_export_spec_suite.js`](scripts/figma_export_spec_suite.js) | `use_figma` batch exporter: `02 · Icons` → `icons.json`, `01 · Core` → `components.json` (AMOT), `03 · Prototype` → full `screens.json`. |
+| [`scripts/figma_extract_spec.js`](scripts/figma_extract_spec.js) | `use_figma` snippet: single node tree with `boundVars`, `componentRef`, typography, effects (`MAX_DEPTH = Infinity`). |
+| [`scripts/validate_figma_spec.mjs`](scripts/validate_figma_spec.mjs) | Rejects stub exports, truncated trees, missing `templates` bucket, and broken references. |
+| [`scripts/reconcile_figma_code.mjs`](scripts/reconcile_figma_code.mjs) | Strict 1-to-1 gate: 100% coverage of tokens, icons, AMOT components, and screens between Figma and code. |
+| [`scripts/generate_parity_checks.mjs`](scripts/generate_parity_checks.mjs) | Builds `parity-checks-<route>.json` + `manifest.json` from the spec (including `templates`). |
+| [`scripts/compare_figma_css.mjs`](scripts/compare_figma_css.mjs) | Playwright gate: computed styles, `--check-token-binding`, overflow, row alignment, content slots, SVG text, side-by-side PNG. |
+| [`references/amo-linter.js`](references/amo-linter.js) | Read-only Figma AMOT linter v5 (21 checks) to run via `use_figma`. |
+| [`references/pack-core-maxrects.js`](references/pack-core-maxrects.js) | Deterministic 2D MaxRects bin-packing for `01 · Design System · Core`. |
 | [`references/figma-pitfalls-and-audit.md`](references/figma-pitfalls-and-audit.md) | Figma Plugin API gotchas and a prototype audit checklist. |
 | [`docs/figma-spec-format.md`](docs/figma-spec-format.md) | The `figma-spec/` contract. |
 | [`examples/`](examples/) | A complete valid `figma-spec/` and a demo page that passes the gate. |

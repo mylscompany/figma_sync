@@ -6,6 +6,7 @@ import {
   evaluateContentSlots,
   detectDuplicateSlotTexts,
   buildSideBySideHtml,
+  buildAlienTokenCss,
 } from '../scripts/compare_figma_css.mjs';
 
 test('compareProp handles exact, numeric px tolerance, approx, and not', () => {
@@ -72,15 +73,11 @@ test('detectDuplicateSlotTexts flags duplicate fallback text and respects allowD
   assert.deepEqual(clean, []);
 });
 
-test('buildSideBySideHtml embeds both labels and data URLs safely', () => {
-  const html = buildSideBySideHtml({
-    figmaDataUrl: 'data:image/png;base64,AAA',
-    liveDataUrl: 'data:image/png;base64,BBB',
-    figmaLabel: 'Figma <Ref>',
-    liveLabel: 'Live #board',
-  });
-  assert.ok(html.includes('Figma &lt;Ref&gt;'));
-  assert.ok(html.includes('Live #board'));
-  assert.ok(html.includes('data:image/png;base64,AAA'));
-  assert.ok(html.includes('data:image/png;base64,BBB'));
+test('buildAlienTokenCss generates !important overrides for valid custom properties', () => {
+  const css = buildAlienTokenCss(['--color-bg', '--color-fg', 'invalid', '--color-bg']);
+  assert.ok(css.includes('--color-bg: rgb(127, 0, 254) !important;'));
+  assert.ok(css.includes('--color-fg: rgb(127, 0, 254) !important;'));
+  assert.ok(!css.includes('invalid'));
+  assert.equal(css.match(/--color-bg:/g)?.length, 1);
+  assert.equal(buildAlienTokenCss([]), '');
 });

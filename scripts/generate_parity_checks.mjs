@@ -17,7 +17,7 @@ function hexToRgb(hex) {
 
 export function indexComponents(componentsJson) {
   const byName = new Map();
-  for (const bucket of ['atoms', 'molecules', 'organisms']) {
+  for (const bucket of ['atoms', 'molecules', 'organisms', 'templates']) {
     const list = Array.isArray(componentsJson[bucket]) ? componentsJson[bucket] : [];
     for (const comp of list) {
       if (comp.type === 'COMPONENT_SET' && Array.isArray(comp.variants)) {
@@ -52,7 +52,7 @@ export function indexComponents(componentsJson) {
 
 function findFirstTextNode(spec) {
   if (!spec || typeof spec !== 'object') return null;
-  if (spec.type === 'TEXT' && spec.text) return spec.text;
+  if (spec.type === 'TEXT' && spec.text) return { text: spec.text, fills: spec.fills };
   if (Array.isArray(spec.children)) {
     for (const child of spec.children) {
       const found = findFirstTextNode(child);
@@ -87,11 +87,33 @@ export function buildCheckFromSpec(item, entry) {
     expected.height = `${spec.h.toFixed(1)}px`;
   }
 
+  if (item.includeBorder && Array.isArray(spec.strokes) && spec.strokes.length > 0 && typeof spec.strokeWeight === 'number' && spec.strokeWeight > 0) {
+    expected.borderTopWidth = `${spec.strokeWeight}px`;
+    const rgb = spec.strokes[0].hex ? hexToRgb(spec.strokes[0].hex) : null;
+    if (rgb) expected.borderTopColor = rgb;
+  }
+
+  if (item.includeLayout && spec.layout && typeof spec.layout === 'object') {
+    if (typeof spec.layout.gap === 'number') expected.gap = `${spec.layout.gap}px`;
+    if (Array.isArray(spec.layout.pad) && spec.layout.pad.length === 4) {
+      expected.paddingTop = `${spec.layout.pad[0]}px`;
+      expected.paddingLeft = `${spec.layout.pad[3]}px`;
+    }
+  }
+
   if (item.includeTypography) {
-    const text = findFirstTextNode(spec);
-    if (text) {
+    const found = findFirstTextNode(spec);
+    if (found?.text) {
+      const { text, fills } = found;
       if (typeof text.fontSize === 'number') expected.fontSize = `${text.fontSize}px`;
       if (typeof text.fontWeight === 'number') expected.fontWeight = String(text.fontWeight);
+      if (text.lineHeight && typeof text.lineHeight === 'object' && text.lineHeight.unit === 'PIXELS' && typeof text.lineHeight.value === 'number') {
+        if (item.includeLineHeight) expected.lineHeight = `${text.lineHeight.value}px`;
+      }
+      if (!item.skipTextColor && Array.isArray(fills) && fills[0]?.hex) {
+        const rgb = hexToRgb(fills[0].hex);
+        if (rgb) expected.color = rgb;
+      }
     }
   }
 

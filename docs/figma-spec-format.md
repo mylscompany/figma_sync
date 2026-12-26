@@ -51,7 +51,8 @@ The collections `Primitives`, `Color` and `Spacing & Radius` must exist and be n
 
 ## `components.json`
 
-`{ "atoms": [...], "molecules": [...], "organisms": [...] }` — each bucket non-empty.
+`{ "atoms": [...], "molecules": [...], "organisms": [...], "templates": [...] }` — each AMOT bucket
+non-empty (legacy repos without templates may pass `--legacy-no-templates`).
 Each item has `id`, `name`, `type`:
 
 - `type: "COMPONENT"` → a `spec` node.

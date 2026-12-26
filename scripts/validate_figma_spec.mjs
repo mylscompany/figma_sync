@@ -104,13 +104,14 @@ export function validateParityMap(parityMap, knownComponentNames, errors) {
   return { parityRoutes, parityItems };
 }
 
-export function validateFigmaSpecDir(specDir, { requireParityMap = false } = {}) {
+export function validateFigmaSpecDir(specDir, { requireParityMap = false, allowNoTemplates = false } = {}) {
   const dir = resolve(specDir);
   const errors = [];
   const stats = {
     tokensCollections: 0,
     icons: 0,
     components: 0,
+    byLayer: { atoms: 0, molecules: 0, organisms: 0, templates: 0 },
     variants: 0,
     screens: 0,
     screenComponentRefs: 0,
@@ -181,7 +182,11 @@ export function validateFigmaSpecDir(specDir, { requireParityMap = false } = {})
   // 3. components.json
   const componentsData = readJson(resolve(dir, 'components.json'), errors);
   if (isPlainObject(componentsData)) {
-    for (const bucket of ['atoms', 'molecules', 'organisms']) {
+    const requiredBuckets =
+      allowNoTemplates && !('templates' in componentsData)
+        ? ['atoms', 'molecules', 'organisms']
+        : ['atoms', 'molecules', 'organisms', 'templates'];
+    for (const bucket of requiredBuckets) {
       const list = componentsData[bucket];
       if (!Array.isArray(list) || list.length === 0) {
         errors.push(`components.json: "${bucket}" must be a non-empty array`);
@@ -194,6 +199,7 @@ export function validateFigmaSpecDir(specDir, { requireParityMap = false } = {})
           continue;
         }
         stats.components += 1;
+        stats.byLayer[bucket] += 1;
         knownComponentNames.add(comp.name);
         if (comp.type === 'COMPONENT_SET') {
           if (!Array.isArray(comp.variants) || comp.variants.length === 0) {
@@ -236,7 +242,24 @@ export function validateFigmaSpecDir(specDir, { requireParityMap = false } = {})
         }
         let refCount = 0;
         let boundVarCount = 0;
+        let truncatedCount = 0;
+        let prunedContainers = [];
         walkTree(screen.children, (node) => {
+          if (node.truncated === true) {
+            truncatedCount += 1;
+          }
+          // Catch depth-pruned auto-layout containers (e.g. LimitsRow1/AccountsRow exported without children)
+          if (
+            (node.type === 'FRAME' || node.type === 'SECTION') &&
+            isPlainObject(node.layout) &&
+            !Array.isArray(node.children) &&
+            typeof node.w === 'number' &&
+            typeof node.h === 'number' &&
+            node.w >= 120 &&
+            node.h >= 40
+          ) {
+            prunedContainers.push(`${node.id || '?'} "${node.name || '?'}" (${node.w}x${node.h})`);
+          }
           if (isPlainObject(node.componentRef) && node.componentRef.component) {
             refCount += 1;
             stats.screenComponentRefs += 1;
@@ -250,6 +273,14 @@ export function validateFigmaSpecDir(specDir, { requireParityMap = false } = {})
             stats.screenBoundVarNodes += 1;
           }
         });
+        if (truncatedCount > 0) {
+          errors.push(`${label}: contains ${truncatedCount} truncated node(s) — re-export full screen tree without depth cap`);
+        }
+        if (prunedContainers.length > 0) {
+          errors.push(
+            `${label}: contains ${prunedContainers.length} depth-pruned layout container(s) missing "children" (e.g. ${prunedContainers.slice(0, 3).join(', ')}) — re-export full screens.json without depth cap`,
+          );
+        }
         if (refCount === 0 && boundVarCount === 0) {
           errors.push(`${label}: children tree contains zero componentRef and zero boundVars nodes`);
         }
@@ -280,21 +311,24 @@ export function validateFigmaSpecDir(specDir, { requireParityMap = false } = {})
 function parseArgs(argv) {
   let specDir = './figma-spec';
   let requireParityMap = false;
+  let allowNoTemplates = false;
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--spec-dir' && argv[i + 1]) {
       specDir = argv[i + 1];
       i += 1;
     } else if (argv[i] === '--require-parity-map') {
       requireParityMap = true;
+    } else if (argv[i] === '--legacy-no-templates') {
+      allowNoTemplates = true;
     }
   }
-  return { specDir, requireParityMap };
+  return { specDir, requireParityMap, allowNoTemplates };
 }
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const { specDir, requireParityMap } = parseArgs(process.argv.slice(2));
-  const result = validateFigmaSpecDir(specDir, { requireParityMap });
+  const { specDir, requireParityMap, allowNoTemplates } = parseArgs(process.argv.slice(2));
+  const result = validateFigmaSpecDir(specDir, { requireParityMap, allowNoTemplates });
   if (result.ok) {
     console.log(`OK figma-spec valid (${result.specDir})`);
     console.log(JSON.stringify(result.stats, null, 2));

@@ -152,6 +152,16 @@ export function detectDuplicateSlotTexts(slots, slotTexts) {
   return duplicates;
 }
 
+export function buildAlienTokenCss(tokenNames, alienColor = 'rgb(127, 0, 254)') {
+  if (!Array.isArray(tokenNames) || tokenNames.length === 0) return '';
+  const decls = [...new Set(tokenNames)]
+    .filter((name) => /^--[a-zA-Z0-9_-]+$/.test(String(name)))
+    .map((name) => `  ${name}: ${alienColor} !important;`)
+    .join('\n');
+  if (!decls) return '';
+  return `:root, [data-theme], [data-design-theme] {\n${decls}\n}`;
+}
+
 export function buildSideBySideHtml({
   figmaDataUrl,
   liveDataUrl,
@@ -243,6 +253,7 @@ async function main() {
   const figmaRefPath = args['figma-ref'];
   const sideBySidePath = args['side-by-side'];
   const checkSvgText = args['check-svg-text'] !== 'false';
+  const checkTokenBinding = args['check-token-binding'] === true;
   const projectRoot = args['project-root'] || process.cwd();
   const [vw, vh] = String(args.viewport || '1440x900')
     .split('x')
@@ -449,6 +460,71 @@ async function main() {
       await page.screenshot({ path: screenshotPath, fullPage: false });
     }
 
+    let untokenizedElements = [];
+    if (checkTokenBinding) {
+      const beforeColors = await page.evaluate((selectors) => {
+        const out = {};
+        for (const sel of selectors) {
+          const el = document.querySelector(sel);
+          if (!el) continue;
+          const cs = getComputedStyle(el);
+          out[sel] = { backgroundColor: cs.backgroundColor, color: cs.color };
+        }
+        const tokenNames = new Set();
+        const rootCs = getComputedStyle(document.documentElement);
+        for (const sheet of Array.from(document.styleSheets)) {
+          let rules;
+          try { rules = sheet.cssRules; } catch { continue; }
+          for (const rule of Array.from(rules || [])) {
+            if (!rule.style) continue;
+            for (let i = 0; i < rule.style.length; i += 1) {
+              const prop = rule.style[i];
+              if (!prop.startsWith('--')) continue;
+              const val = rootCs.getPropertyValue(prop).trim();
+              if (/^(?:#[0-9a-f]{3,8}|rgba?\(|hsla?\()/i.test(val)) tokenNames.add(prop);
+            }
+          }
+        }
+        return { out, tokenNames: [...tokenNames] };
+      }, checks.filter((c) => !c.skipTokenBinding && c.selector).map((c) => c.selector));
+
+      const alienCss = buildAlienTokenCss(beforeColors.tokenNames);
+      if (alienCss) {
+        await page.addStyleTag({ content: alienCss });
+        const afterColors = await page.evaluate((selectors) => {
+          const out = {};
+          for (const sel of selectors) {
+            const el = document.querySelector(sel);
+            if (!el) continue;
+            const cs = getComputedStyle(el);
+            out[sel] = { backgroundColor: cs.backgroundColor, color: cs.color };
+          }
+          return out;
+        }, Object.keys(beforeColors.out));
+
+        const isVisibleColor = (c) => c && c !== 'transparent' && c !== 'rgba(0, 0, 0, 0)';
+        for (const [sel, before] of Object.entries(beforeColors.out)) {
+          const after = afterColors[sel];
+          if (!after) continue;
+          if (isVisibleColor(before.backgroundColor) && before.backgroundColor === after.backgroundColor) {
+            untokenizedElements.push({ selector: sel, prop: 'backgroundColor', value: before.backgroundColor });
+          }
+          if (isVisibleColor(before.color) && before.color === after.color) {
+            untokenizedElements.push({ selector: sel, prop: 'color', value: before.color });
+          }
+        }
+        if (untokenizedElements.length > 0) {
+          failed += untokenizedElements.length;
+          results.push({
+            name: 'tokenBinding',
+            ok: false,
+            error: 'UNTOKENIZED_COLOR',
+            untokenizedElements,
+          });
+        }
+      }
+    }
+
     if (figmaRefPath && sideBySidePath) {
       const liveSource = screenshotPath || firstCropPath;
       if (!liveSource || !fs.existsSync(liveSource)) {
@@ -468,7 +544,7 @@ async function main() {
       }
     }
 
-    console.log(JSON.stringify({ url, viewport: `${vw}x${vh}`, total: checks.length, failed, sideBySide: sideBySidePath || null, results }, null, 2));
+    console.log(JSON.stringify({ url, viewport: `${vw}x${vh}`, total: checks.length, failed, untokenizedElements, sideBySide: sideBySidePath || null, results }, null, 2));
     if (failed > 0) process.exitCode = 2;
   } finally {
     await browser.close();

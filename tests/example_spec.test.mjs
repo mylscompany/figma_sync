@@ -33,6 +33,7 @@ test('examples/figma-spec generates non-empty checks for every route and item', 
       height: '32.0px',
       fontSize: '14px',
       fontWeight: '500',
+      color: 'rgb(255, 255, 255)',
     });
   } finally {
     fs.rmSync(outDir, { recursive: true, force: true });

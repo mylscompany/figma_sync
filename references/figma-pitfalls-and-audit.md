@@ -48,6 +48,14 @@ Critical gotchas found on real projects with the Figma MCP (`use_figma` + `get_s
   Bind colors to variables of the `Color` collection via `figma.variables.setBoundVariableForPaint(...)` and enable the dark theme on the screen root frame via `screen.setExplicitVariableModeForCollection(colorCollection, darkModeId)`.
 - **Missing `DS / Scrollbar` atom causes inconsistent native scrollbars**:
   Always define `DS / Scrollbar` (`orientation: vertical | horizontal`, `state: default | hover`, `6px`, transparent track `fills = []`, thumb bound to real Light-mode RGB of `color/border` / `color/border-strong` (or fallback `color/text-tertiary`), `radius/full`) in `01 · Design System · Core` plus the single-owner rule in `00 · Rulebook`. Compile it to one global rule in `02-figma-atoms.css` with zero per-molecule/per-organism `scrollbar-*` overrides.
+- **`figma.createFrame()` defaults to `clipsContent = true` — clips buttons on Windows Desktop.**
+  Always set `clipsContent = false` on every inner Auto-Layout wrapper (`MainPane`, `ContentBody`, list rows, right-side action groups). In horizontal `SPACE_BETWEEN` rows, set the left text column to `layoutSizingHorizontal = 'FILL'` and the right action group to `HUG` + `clipsContent = false`. Enforce with `amo-linter.js` v4 (`childOverflow` using local `c.x + c.width <= parent.width + 1` and `clippedInnerHug`).
+- **Dark-canvas slots (spectrograms, waveforms, dark media) must NEVER bind to `color/surface-inverse`.**
+  `surface-inverse` flips to near-white in Dark Mode. Bind dark-canvas slots to `color/bg` (or a dedicated dark-canvas token like `--ss-spec-bg`).
+- **Absolute `(Surface)` background instances drift by 1–2px after card edits.**
+  After mutating children or padding inside any card that uses an absolute `DS / SectionCard (Surface)` instance, re-sync `surf.x = 0; surf.y = 0; surf.resize(card.width, card.height); surf.constraints = { horizontal: 'STRETCH', vertical: 'STRETCH' }`.
+- **Recursive `HUG` before `pack-core-maxrects.js`.**
+  Before packing `01 · Design System · Core`, ensure every `AtomCard`/`MolCard`/`OrgCard` and `COMPONENT_SET` has `HUG` (`AUTO`) sizing and `clipsContent = false` so no variant or label is clipped inside its card.
 
 ---
 
@@ -61,6 +69,8 @@ Critical gotchas found on real projects with the Figma MCP (`use_figma` + `get_s
   ```
 - **Overlays (`overlayPositionType`, `overlayBackground`)**:
   In the Figma Plugin API, `overlayPositionType`, `overlayBackground` and `overlayBackgroundInteraction` on a `FRAME` are read-only (`TypeError: read-only property`). Do not assign them in a script — use `navigation: 'OVERLAY'` in `setReactionsAsync`; Figma applies a centered overlay by default.
+- **Zero font/Unicode/emoji glyphs — vector icons only**:
+  Never use text/Unicode/emoji glyphs (`+`, `−`, `→`, `↑`, `↳`, `⏱`, `▾`, `×`, `✓`, `⚠`, `⚙`, etc.) as icons inside masters, buttons, links, cards, or instance text overrides. Always use a vector `INSTANCE` from `02 · Icons` (toggle via `Has Icon` / `Has Trailing Icon` boolean properties). `references/amo-linter.js` enforces `unicodeGlyphs === 0` recursively, including inside `INSTANCE`s.
 - **Finding nodes inside a screen during edits**:
   `screen.findOne(n => n.type === 'TEXT' && n.characters === 'Name')` often finds the item **in the sidebar** before the intended row in the main area! For targeted edits in content, use `findAll` and check the parent/width/coordinate (for example `track.width > 200`) so you do not recolor the sidebar or the outer track instead of the inner bar.
 
@@ -73,6 +83,7 @@ Critical gotchas found on real projects with the Figma MCP (`use_figma` + `get_s
 - **Run `get_screenshot` in batches of 3–4 screens** — larger bursts hit `Too Many Requests` from the Figma MCP.
 - **In Windows PowerShell 5.1** do not use `&&` or POSIX utilities; download PNGs with `curl.exe -s -L -o ...` separated by `;`.
 - **Mandatory post-change gate (after every batch of Figma edits):** run `references/pack-core-maxrects.js` on `01 · Design System · Core` (`totalOverlaps === 0`) and `references/amo-linter.js` on `01 · Design System · Core` (`IS_CORE_PAGE = true`) and `03 · Interactive Prototype` (`IS_CORE_PAGE = false`) (`gate.totalIssues === 0`) before reporting done or exporting `figma-spec/`.
+- **Windows Python workers & 100% route parity:** when live `compare_figma_css.mjs` hits endpoints backed by Python CLI workers on Windows, spawn Python with `['-X', 'utf8', ...]` + `PYTHONUTF8=1` (Windows `uv` shims ignore env-only encoding on `cp1251` consoles) and run Playwright across 100% of routes in `parity-map.json`.
 
 ---
 
