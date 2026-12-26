@@ -104,6 +104,22 @@ test('reconcileFigmaCode passes at 100% AMOT parity', () => {
   }
 });
 
+test('reconcileFigmaCode matches create*/render* factories and --app-* token aliases', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'reconcile-alias-'));
+  try {
+    const dirs = makeProjectFixture(tmp);
+    fs.writeFileSync(path.join(dirs.cssDir, '01-figma-tokens.css'), ':root { --app-bg: #fff; --space-8: 8px; }\n');
+    fs.writeFileSync(path.join(dirs.uiDir, 'atoms/badge.js'), 'export function createBadge() {}\n');
+    fs.writeFileSync(path.join(dirs.uiDir, 'organisms/sidebar.js'), 'export function renderSidebar() {}\n');
+    const res = reconcileFigmaCode(dirs);
+    assert.equal(res.ok, true);
+    assert.equal(res.componentCoverage.coveragePct, 100);
+    assert.equal(res.tokenParity.ok, true);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test('reconcileFigmaCode fails STRICTLY when component, token, or icon is missing', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'reconcile-fail-'));
   try {

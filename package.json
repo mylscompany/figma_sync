@@ -1,6 +1,6 @@
 {
   "name": "figma-sync-skill",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "type": "module",
   "description": "Agent skill and zero-dependency toolkit for bidirectional Figma <-> Code AMOT sync with computed-style, token-binding, and content parity gates",

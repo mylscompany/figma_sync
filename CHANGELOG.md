@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1 — 2026-12-26
+
+- `scripts/reconcile_figma_code.mjs`: recognize `create*` / `render*` component factory exports (e.g. `createButton` for `DS / Button`) and accept `--app-*` / `--color-*` semantic token aliases in `tokenParity`.
+
 ## 1.1.0 — 2026-12-26
 
 - Visual **AMOT** (`Atom -> Molecule -> Organism -> Template -> Screen`) support across `components.json`, `validate_figma_spec.mjs` (with `--legacy-no-templates` opt-out), `generate_parity_checks.mjs`, `examples/figma-spec/`, and `docs/figma-spec-format.md`.

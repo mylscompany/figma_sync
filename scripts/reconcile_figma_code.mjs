@@ -35,18 +35,33 @@ function normalizeCompName(name) {
     .toLowerCase();
 }
 
-function toCssVarName(v) {
+function toCssVarCandidates(v) {
+  const candidates = new Set();
   if (v?.webSyntax) {
     const m = WEB_SYNTAX_RE.exec(String(v.webSyntax));
-    if (m) return m[1];
+    if (m) candidates.add(m[1]);
   }
-  return (
-    '--' +
-    String(v?.name || '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '')
-  );
+  const rawName = String(v?.name || '');
+  const slug = rawName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  if (slug) candidates.add(`--${slug}`);
+  const stripped = rawName
+    .replace(/^(?:color|theme)\//i, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  if (stripped) candidates.add(`--app-${stripped}`);
+  return [...candidates];
+}
+
+function addExportedSymbol(set, rawName) {
+  if (!rawName) return;
+  set.add(normalizeCompName(rawName));
+  if (/^(?:create|render)[A-Z]/.test(rawName)) {
+    set.add(normalizeCompName(rawName.replace(/^(?:create|render)/, '')));
+  }
 }
 
 function collectExportedNames(dir) {
@@ -60,12 +75,12 @@ function collectExportedNames(dir) {
       const src = readFileSync(abs, 'utf8');
       let m;
       EXPORT_RE.lastIndex = 0;
-      while ((m = EXPORT_RE.exec(src)) !== null) exported.add(normalizeCompName(m[1]));
+      while ((m = EXPORT_RE.exec(src)) !== null) addExportedSymbol(exported, m[1]);
       NAMED_EXPORT_RE.lastIndex = 0;
       while ((m = NAMED_EXPORT_RE.exec(src)) !== null) {
         for (const part of m[1].split(',')) {
           const clean = part.trim().split(/\s+as\s+/i).pop()?.trim();
-          if (clean) exported.add(normalizeCompName(clean));
+          if (clean) addExportedSymbol(exported, clean);
         }
       }
     }
@@ -141,9 +156,9 @@ export function reconcileFigmaCode({
       for (const v of vars) {
         if (!v?.name) continue;
         tokenParity.expected += 1;
-        const cssVar = toCssVarName(v);
-        if (!declaredVars.has(cssVar)) {
-          tokenParity.missingCssTokens.push(`${colName}/${v.name} -> ${cssVar}`);
+        const candidates = toCssVarCandidates(v);
+        if (!candidates.some((name) => declaredVars.has(name))) {
+          tokenParity.missingCssTokens.push(`${colName}/${v.name} -> ${candidates[0] || v.name}`);
         }
       }
     }
